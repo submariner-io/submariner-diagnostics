@@ -12,6 +12,59 @@ no cluster access needed for analysis.
 - **Basic Analysis** (Python): Fast pattern-matching for common issues - no AI
   required
 - **Advanced Analysis** (Claude Code): Deep AI-powered root cause analysis
+- **Live Check** (`live-check.py`): Quick read-only health check with a
+  GREEN/ORANGE/RED traffic light, root-cause hints, and document pointers -
+  no tarball required
+
+## Quick Live Check (traffic light)
+
+If you have live kubeconfig access, `live-check.py` reads current Submariner
+status directly from one or two clusters and summarizes it as a traffic light.
+It is read-only: it only runs `kubectl get` and `subctl show all`, and prints
+remediation commands for you to review instead of changing cluster state.
+
+```bash
+# Two clusters
+./live-check.py \
+  --kubeconfig /path/to/kubeconfig-cluster1 --context cluster1 \
+  --kubeconfig2 /path/to/kubeconfig-cluster2 --context2 cluster2
+
+# One cluster (uses the supplied kubeconfig/context)
+./live-check.py --kubeconfig /path/to/kubeconfig --context cluster1
+
+# Machine-readable output for CI
+./live-check.py --kubeconfig /path/to/kubeconfig --context cluster1 --json
+
+# Capture live state once, analyze later
+./live-check.py --kubeconfig /path/to/kubeconfig --context cluster1 \
+  --dump-state /tmp/live-state.json
+./live-check.py --state-file /tmp/live-state.json
+```
+
+If `--kubeconfig` is omitted, kubectl's standard resolution is used: the
+`KUBECONFIG` environment variable (including colon-separated lists of
+kubeconfigs) or `~/.kube/config`, with the current context unless `--context` is
+given.
+
+**Traffic light:** GREEN = healthy; ORANGE = a non-informational degraded
+condition or partial failure; RED = broken. Coverage limitations such as
+single-cluster mode or a missing optional `subctl` are informational and do not
+by themselves change the light, so a healthy single cluster can still be GREEN.
+Exit status is 0/1/2 respectively, which makes the tool easy to gate in
+automation.
+
+When not GREEN, the tool reports likely root causes using cautious language,
+maps the failure to a datapath segment (local routing vs inter-cluster tunnel),
+and points to the relevant guides in `docs/analysis/`. Use
+[analyze-live.md](analyze-live.md) for the AI-assisted workflow.
+
+A RouteAgent status of `none` on the gateway node is expected ("health check is
+not performed on gateway nodes") and is not an error. In single-cluster mode the
+remote view and end-to-end service connectivity are not directly verified; this
+is reported as an informational coverage note.
+
+**Requirements:** `kubectl` (required), `subctl` (optional; enables extended
+corroboration), and access to the Submariner namespace.
 
 ## Getting Started
 
@@ -315,6 +368,8 @@ The analysis logic is organized into modular, focused guides:
 
 - **`CLAUDE.md`** - Repository overview and analysis principles
 - **`analyze-offline.md`** - Claude Code skill entry point (install this)
+- **`analyze-live.md`** - Claude Code skill entry point for live cluster access
+- **`live-check.py`** - Read-only live health check (traffic light, JSON)
 - **`docs/analysis/`** - Modular analysis guides:
   - `datapath-architecture.md` - **Submariner datapath fundamentals** (non-OVN vs OVN)
   - `tunnel-analysis.md` - Tunnel connectivity and IPsec datapath
@@ -350,6 +405,13 @@ local `tcpdump` installation required.
 
 - [Claude Code](https://claude.com/claude-code)
 - Claude subscription
+
+### Live Check
+
+- `kubectl` - required
+- `subctl` - optional, recommended for extended verification
+- `python3` (3.7+) - stdlib only, no third-party packages
+- Kubeconfig access to one or two Submariner clusters
 
 ## Disconnected/Airgap Environments
 
